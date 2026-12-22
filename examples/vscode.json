@@ -1,0 +1,12 @@
+{
+  "servers": {
+    "jbytemod": {
+      "command": "java",
+      "args": [
+        "-jar",
+        "/absolute/path/JByteMod-MCP.jar"
+      ],
+      "type": "stdio"
+    }
+  }
+}

@@ -1,0 +1,43 @@
+plugins { id 'java' }
+
+group = 'dev.joyel'
+version = '1.0.0'
+
+def host = findProperty('jbmJar')
+sourceSets {
+    api { java.srcDir 'src/api/java' }
+}
+repositories { mavenCentral() }
+
+dependencies {
+    ['com.google.code.gson:gson:2.10', 'org.ow2.asm:asm:9.7.1', 'org.ow2.asm:asm-tree:9.7.1'].each {
+        implementation it
+        apiImplementation it
+    }
+    // A local editor build may be supplied for an additional API compatibility check.
+    if (host) compileOnly files(host)
+    else compileOnly sourceSets.api.output
+}
+tasks.withType(JavaCompile).configureEach {
+    sourceCompatibility = '17'
+    targetCompatibility = '17'
+    options.encoding = 'UTF-8'
+}
+jar {
+    archiveFileName = 'JByteMod-MCP.jar'
+    manifest {
+        attributes(
+            'Main-Class': 'dev.joyel.mcp.Server',
+            'JByteMod-Plugin-Class': 'dev.joyel.mcp.McpPlugin',
+            'JByteMod-Plugin-Id': 'dev.joyel.mcp',
+            'JByteMod-Plugin-Description': 'Local MCP tools for the shared bytecode workspace (read-only unless the user allows editing)',
+            'Implementation-Version': project.version
+        )
+    }
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    from({ configurations.runtimeClasspath.collect { zipTree(it) } }) {
+        include 'com/google/gson/**', 'org/objectweb/asm/**'
+    }
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}

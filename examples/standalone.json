@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "jbytemod-archive": {
+      "command": "java",
+      "args": [
+        "-jar",
+        "/absolute/path/JByteMod-MCP.jar",
+        "--archive",
+        "/absolute/path/example.jar"
+      ]
+    }
+  }
+}

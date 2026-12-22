@@ -1,0 +1,14 @@
+{
+  "mcp": {
+    "servers": {
+      "jbytemod": {
+        "type": "local",
+        "command": [
+          "java",
+          "-jar",
+          "/absolute/path/JByteMod-MCP.jar"
+        ]
+      }
+    }
+  }
+}
