@@ -10,7 +10,7 @@ sourceSets {
 repositories { mavenCentral() }
 
 dependencies {
-    ['com.google.code.gson:gson:2.10', 'org.ow2.asm:asm:9.7.1', 'org.ow2.asm:asm-tree:9.11.1'].each {
+    ['com.google.code.gson:gson:2.10', 'org.ow2.asm:asm:9.11.1', 'org.ow2.asm:asm-tree:9.11.1'].each {
         implementation it
         apiImplementation it
     }
