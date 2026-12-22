@@ -1,0 +1,131 @@
+name: build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Setup JDK 25
+        uses: actions/setup-java@v6
+        with:
+          java-version: '25'
+          distribution: 'microsoft'
+          cache: gradle
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Get next build number
+        id: pre_build
+        run: |
+          git fetch --tags --force origin >/dev/null 2>&1 || true
+
+          LAST_NUM=$(git ls-remote --tags origin \
+            | awk '{print $2}' \
+            | sed 's#^refs/tags/##' \
+            | sed 's/\^{}$//' \
+            | grep -E '^v?[0-9]+$' \
+            | sed 's/^v//' \
+            | sort -n \
+            | tail -n1 || true)
+
+          if [ -z "${LAST_NUM:-}" ]; then
+            NEXT_NUM=1
+          else
+            NEXT_NUM=$((LAST_NUM + 1))
+          fi
+
+          while git ls-remote --tags --exit-code origin "refs/tags/v${NEXT_NUM}" >/dev/null 2>&1; do
+            echo "Tag v${NEXT_NUM} already exists on remote, incrementing"
+            NEXT_NUM=$((NEXT_NUM + 1))
+          done
+
+          echo "Last numeric tag: ${LAST_NUM:-none}"
+          echo "Computed next number: ${NEXT_NUM}"
+          echo "next_number=${NEXT_NUM}" >> "$GITHUB_OUTPUT"
+
+      - name: Build with Gradle
+        run: |
+          set -euo pipefail
+          chmod +x ./gradlew
+          ./gradlew clean build
+
+      - name: Package plugin JAR
+        id: package
+        run: |
+          set -euo pipefail
+
+          NEXT_NUM=${{ steps.pre_build.outputs.next_number }}
+
+          ls -la build/libs/
+
+          if [ ! -f build/libs/JByteMod-MCP.jar ]; then
+            echo "ERROR: build/libs/JByteMod-MCP.jar not found"
+            exit 1
+          fi
+
+          JAR_NAME="JByteMod-MCP-${NEXT_NUM}.jar"
+          cp build/libs/JByteMod-MCP.jar "$JAR_NAME"
+
+          echo "Packaged: $JAR_NAME"
+          echo "JAR_FILE=$JAR_NAME" >> "$GITHUB_ENV"
+          echo "next_number=$NEXT_NUM" >> "$GITHUB_OUTPUT"
+
+      - name: Generate changelog
+        run: |
+          NEXT_NUM=${{ steps.package.outputs.next_number }}
+          REPO_URL="${{ github.server_url }}/${{ github.repository }}"
+
+          PREV_TAG=$(git tag --list \
+            | grep -E '^v?[0-9]+$' \
+            | sed 's/^v//' \
+            | sort -n \
+            | awk -v n="$NEXT_NUM" '$1 < n {last=$1} END {if (last) print last}')
+
+          {
+            echo "**Build #${NEXT_NUM}**"
+            echo ""
+            echo "Drop the JAR into the JByteMod ReForked plugins folder, then restart the editor."
+            echo ""
+            echo "## Changes"
+
+            if [ -z "${PREV_TAG:-}" ]; then
+              echo "_Initial release_"
+              echo ""
+              git log --pretty=format:"- %s ([%h](${REPO_URL}/commit/%H))"
+            else
+              echo "_Changes since v${PREV_TAG}_"
+              echo ""
+              git log "v${PREV_TAG}..HEAD" --pretty=format:"- %s ([%h](${REPO_URL}/commit/%H))"
+            fi
+            echo ""
+          } > CHANGELOG.md
+
+          cat CHANGELOG.md
+
+      - name: Upload to GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          files: ${{ env.JAR_FILE }}
+          tag_name: v${{ steps.package.outputs.next_number }}
+          name: JByteMod MCP Build ${{ steps.package.outputs.next_number }}
+          body_path: CHANGELOG.md
+          overwrite_files: true
+          fail_on_unmatched_files: true
+          make_latest: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
